@@ -1,0 +1,34 @@
+services:
+  plyn-launcher:
+    build: .
+    container_name: plyn-launcher
+    restart: unless-stopped
+    # Host networking lets the Wake-on-LAN broadcast reach the TV's network (a bridged container's
+    # broadcast stays inside Docker). The UI is then on http://<this machine>:8787.
+    network_mode: host
+    # Your own TV_HOST and TV_MAC go in .env beside this file (git ignores it; see .env.example).
+    environment:
+      # --- the television ---------------------------------------------------------------
+      TV_HOST: "${TV_HOST:?set TV_HOST in .env}"     # the TV's IP address (give it a DHCP reservation)
+      TV_MAC: "${TV_MAC:-}"               # its wired or Wi-Fi MAC, for Wake-on-LAN
+      TV_USER: "root"
+      TV_SSH_PORT: "22"
+      TV_SSH_KEY: "/ssh/id_ed25519"       # mounted below; or set TV_SSH_PASSWORD instead
+      # TV_SSH_PASSWORD: ""
+      # The page's Stable/Debug switch picks the install; APP_ID only sets the first choice
+      # (or adds another app id to the switch).
+      # APP_ID: "com.beb.plxnative"
+      # CLOSE_FIRST: "true"               # webOS 4.x-6.x reads a link only on a cold launch
+      # WOL_BROADCAST: "192.168.1.255"    # default: the TV's /24 broadcast and 255.255.255.255
+      # WAKE_TIMEOUT: "180"
+      # --- the web app ------------------------------------------------------------------
+      # LAUNCHER_PASSWORD: ""             # set to require a password (any user name)
+      # LISTEN_PORT: "8787"
+      # PLEX_TOKEN: ""                    # optional; otherwise use "Sign in with Plex" in the UI
+      # PLEX_IGNORE_NETWORKS: "172.16.0.0/12"  # server addresses never to try (e.g. Docker bridges)
+      # DRY_RUN: "true"                   # log the TV commands instead of running them
+    volumes:
+      - ./data:/data                                   # sign-in token and the TV's SSH host key
+      # The private key the TV accepts. Run `docker compose` WITHOUT sudo: under sudo `~` is /root,
+      # and a missing path is mounted as an empty folder instead of failing.
+      - ~/.ssh/plyn_tv:/ssh/id_ed25519:ro

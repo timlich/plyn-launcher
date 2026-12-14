@@ -1,0 +1,3 @@
+# The Plex sign-in token and the TV host key live here: never commit them.
+data/
+.env

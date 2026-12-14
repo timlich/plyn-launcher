@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)">
+<title>Plyn Launcher</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e3e1dc;
+    --accent: #c77700; --accent-ink: #ffffff; --ok: #2f7d32; --bad: #b3261e; --chip: #efede8;
+    --radius: 14px; --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.05);
+    --gutter: max(16px, env(safe-area-inset-left, 0px));
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121214; --panel: #1c1c1f; --ink: #f2f2f4; --muted: #a0a0a8; --line: #2c2c31;
+      --accent: #f0a020; --accent-ink: #1a1203; --ok: #7bc47f; --bad: #f2867d; --chip: #26262b;
+      --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  /* `hidden` must win over the display a class gives (a flex row, an inline-flex setting) */
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  /* While the sheet is open the page behind it must not scroll (or rubber-band) under a finger. */
+  html.locked, html.locked body { overflow: hidden; overscroll-behavior: none; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent; }
+  main { max-width: 1000px; margin: 0 auto;
+    padding: max(14px, env(safe-area-inset-top, 0px)) var(--gutter) calc(140px + env(safe-area-inset-bottom, 0px)); }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 12px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+  h1 span { color: var(--accent); }
+  h2.row { font-size: 17px; margin: 22px 0 10px; display: flex; align-items: baseline; gap: 10px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+  .chip { background: var(--chip); border-radius: 999px; padding: 4px 11px; font-size: 13px;
+    color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px; box-shadow: var(--shadow); margin-bottom: 16px; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer;
+    background: var(--chip); color: var(--ink); touch-action: manipulation; }
+  button.primary { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.link { background: none; padding: 6px; color: var(--muted); text-decoration: underline; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .muted { color: var(--muted); } .small { font-size: 13px; } .err { color: var(--bad); }
+
+  /* settings */
+  .settings { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-bottom: 8px; }
+  .setting { display: inline-flex; align-items: center; gap: 8px; }
+  .seg { display: inline-flex; background: var(--chip); border-radius: 999px; padding: 2px; }
+  .seg button { padding: 5px 12px; border-radius: 999px; font-size: 13px; background: none; color: var(--muted); }
+  .seg button[aria-checked="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+
+  /* search: stays at the top while the page scrolls */
+  .searchbar { position: sticky; top: 0; z-index: 3; background: var(--bg);
+    padding: max(8px, env(safe-area-inset-top, 0px)) 0 8px; margin: 0 calc(-1 * var(--gutter));
+    padding-left: var(--gutter); padding-right: var(--gutter); }
+  .search { display: flex; gap: 8px; }
+  /* 16px stops iOS zooming the page when the field takes focus */
+  .search input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 11px 14px;
+    border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+  .search input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  /* posters */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px; }
+  .shelf { display: grid; grid-auto-flow: column; grid-auto-columns: 132px; gap: 14px; overflow-x: auto;
+    scroll-snap-type: x proximity; overscroll-behavior-x: contain; padding-bottom: 6px;
+    margin: 0 calc(-1 * var(--gutter)); padding-left: var(--gutter); padding-right: var(--gutter);
+    scroll-padding-left: var(--gutter); scrollbar-width: thin; }
+  .shelf > * { scroll-snap-align: start; }
+  .card { background: none; padding: 0; text-align: left; border-radius: 12px; min-width: 0; }
+  .card:active .poster { transform: scale(.98); }
+  .poster-wrap { position: relative; }
+  .poster { aspect-ratio: 2/3; width: 100%; border-radius: 10px; background: var(--chip);
+    object-fit: cover; display: block; transition: transform .12s; }
+  .kind { position: absolute; left: 6px; top: 6px; font-size: 11px; font-weight: 700; padding: 2px 7px;
+    border-radius: 6px; background: rgba(0,0,0,.65); color: #fff; letter-spacing: .02em; }
+  .bar { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 4px; border-radius: 2px;
+    background: rgba(0,0,0,.45); overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--accent); }
+  .card .t { font-weight: 600; margin-top: 8px; line-height: 1.25;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .card .s { font-size: 13px; color: var(--muted); line-height: 1.3;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+  /* the sheet: a fixed head and foot with only the middle scrolling, sized to the visible screen */
+  dialog#sheet { border: 0; padding: 0; background: var(--panel); color: var(--ink); border-radius: 18px;
+    width: min(680px, calc(100vw - 24px)); max-width: none;
+    max-height: calc(100vh - 32px); max-height: min(88dvh, 900px); overflow: hidden; }
+  dialog#sheet[open] { display: flex; flex-direction: column; }
+  dialog#sheet.tall { height: calc(100vh - 32px); height: min(88dvh, 900px); }
+  dialog::backdrop { background: rgba(0,0,0,.5); }
+  .sheet-head { display: flex; align-items: flex-start; gap: 8px; padding: 14px 14px 10px 18px;
+    border-bottom: 1px solid var(--line); flex: none; }
+  .sheet-head .titles { flex: 1; min-width: 0; padding-top: 4px; }
+  .sheet-head h3 { margin: 0; font-size: 19px; line-height: 1.25; }
+  .icon { width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 20px; line-height: 40px;
+    flex: none; background: var(--chip); }
+  .sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch; padding: 4px 18px 18px; }
+  .sheet-foot { flex: none; border-top: 1px solid var(--line); padding: 12px 18px;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+  .sheet-foot .which { margin-right: auto; }
+  .sheet-foot .buttons { display: flex; gap: 10px; }
+  @media (max-width: 640px) {
+    /* a bottom sheet on a phone */
+    dialog#sheet { width: 100%; margin: auto 0 0; border-radius: 18px 18px 0 0;
+      max-height: calc(100vh - 24px); max-height: 94dvh; }
+    dialog#sheet.tall { height: calc(100vh - 24px); height: 94dvh; }
+    .sheet-foot .which { width: 100%; text-align: center; }
+    .sheet-foot .buttons { width: 100%; }
+    .sheet-foot .buttons button { flex: 1; padding: 13px 10px; }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; }
+    .shelf { grid-auto-columns: 112px; gap: 12px; }
+  }
+
+  /* versions */
+  .server { margin-top: 16px; }
+  .server h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
+  .opt { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--line);
+    border-radius: 12px; margin-bottom: 8px; cursor: pointer; }
+  .opt:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .opt input { margin-top: 3px; accent-color: var(--accent); width: 18px; height: 18px; flex: none; }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 6px; background: var(--chip); }
+  .badge.strong { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .opt .note { margin-top: 6px; }
+  .jump { display: inline-block; margin-top: 12px; padding: 8px 12px; font-size: 14px; }
+
+  /* episodes */
+  .seasons { position: sticky; top: -4px; z-index: 1; background: var(--panel); display: flex; gap: 8px;
+    overflow-x: auto; padding: 10px 18px; margin: -4px -18px 4px; scrollbar-width: none;
+    border-bottom: 1px solid var(--line); }
+  .seasons::-webkit-scrollbar { display: none; }
+  .seasons button { flex: none; padding: 7px 14px; border-radius: 999px; font-size: 14px; }
+  .seasons button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .ep { display: flex; gap: 12px; width: 100%; text-align: left; align-items: center; background: none;
+    padding: 10px 6px; border-radius: 12px; border-bottom: 1px solid var(--line); }
+  .ep:active { background: var(--chip); }
+  .ep.next { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .ep .still { position: relative; flex: none; width: 112px; aspect-ratio: 16/9; border-radius: 8px;
+    background: var(--chip); overflow: hidden; }
+  .ep .still img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ep .still .bar { left: 4px; right: 4px; bottom: 4px; height: 3px; }
+  .ep .meta { min-width: 0; flex: 1; }
+  .ep .et { font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ep .es { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .ep .chev { color: var(--muted); font-size: 20px; flex: none; }
+  .tag { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 5px; margin-left: 4px;
+    background: var(--accent); color: var(--accent-ink); vertical-align: 1px; }
+
+  /* job log */
+  .toast { position: fixed; left: var(--gutter); right: var(--gutter); z-index: 5; max-width: 560px; margin: 0 auto;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .toast .panel { margin: 0; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+  .log { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap;
+    margin: 10px 0 0; max-height: 28dvh; max-height: 28vh; overflow: auto; overscroll-behavior: contain; }
+  /* a finished job shrinks to its last line; its title expands it again */
+  .toast.compact .log > :not(:last-child) { display: none; }
+  #jobTitle { cursor: pointer; }
+  .code { font: 700 28px/1 ui-monospace, monospace; letter-spacing: .15em; }
+
+  /* servers */
+  details.servers { margin-top: 28px; font-size: 13px; }
+  details.servers > summary { cursor: pointer; color: var(--muted); padding: 6px 0; }
+  details.srv { margin-top: 8px; }
+  details.srv summary { cursor: pointer; color: var(--muted); }
+  details.srv summary.err, details.servers > summary.err { color: var(--bad); }
+  .scroll { overflow-x: auto; margin-top: 6px; }
+  .scroll table { border-collapse: collapse; width: 100%; }
+  .scroll th, .scroll td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line);
+    vertical-align: top; white-space: nowrap; }
+  .scroll th { color: var(--muted); font-weight: 600; }
+  .scroll td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .scroll td.num { text-align: right; } .okc { color: var(--ok); }
+  .spinner { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--accent);
+    border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; vertical-align: -3px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } .poster { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Plyn <span>Launcher</span></h1>
+    <div class="chips">
+      <span class="chip" id="plexChip"><span class="dot"></span>Plex</span>
+      <span class="chip" id="tvChip"><span class="dot"></span>TV</span>
+    </div>
+  </header>
+
+  <div class="settings" id="settings" hidden>
+    <span class="setting"><span class="small muted">App</span>
+      <span class="seg" id="appSeg" role="radiogroup" aria-label="Which Plyn install to launch"></span></span>
+    <span class="setting"><span class="small muted">Control</span>
+      <span class="seg" id="controlSeg" role="radiogroup" aria-label="How the launcher reaches the TV"></span></span>
+    <span class="setting" id="lgPair" hidden><span class="small" id="lgState"></span>
+      <button class="link" id="pairBtn" type="button">Pair with TV</button>
+      <button class="link" id="forgetBtn" type="button" hidden>Forget</button></span>
+  </div>
+
+  <section class="panel" id="signin" hidden>
+    <strong>Sign in to Plex</strong>
+    <p class="muted small">The launcher reads your servers' libraries to find films and shows. It never changes anything on them.</p>
+    <div id="pinArea"><button class="primary" id="signinBtn">Sign in with Plex</button></div>
+  </section>
+
+  <section class="panel" id="config" hidden></section>
+
+  <section id="home" hidden>
+    <div class="searchbar">
+      <form class="search" id="searchForm" role="search">
+        <input id="q" type="search" placeholder="Search movies and shows" autocomplete="off" enterkeyhint="search" aria-label="Search movies and shows">
+        <button class="primary" type="submit">Search</button>
+      </form>
+    </div>
+
+    <div id="resultsArea" hidden>
+      <h2 class="row"><span id="resultsTitle">Results</span>
+        <button class="link small" id="clearSearch" type="button">Clear</button></h2>
+      <p class="small err" id="searchErr"></p>
+      <div class="grid" id="results"></div>
+    </div>
+
+    <div id="continueArea" hidden>
+      <h2 class="row">Continue Watching
+        <button class="link small" id="continueRefresh" type="button">Refresh</button></h2>
+      <div class="shelf" id="continue"></div>
+      <p class="small err" id="continueErr"></p>
+    </div>
+
+    <details class="servers" id="serversBox"><summary id="serversSummary">Servers</summary><div id="servers"></div></details>
+  </section>
+</main>
+
+<dialog id="sheet" aria-labelledby="sheetTitle">
+  <div class="sheet-head">
+    <button class="icon" id="backBtn" type="button" aria-label="Back" hidden>‹</button>
+    <div class="titles"><h3 id="sheetTitle"></h3><div class="muted small" id="sheetSub"></div></div>
+    <button class="icon" id="closeBtn" type="button" aria-label="Close">✕</button>
+  </div>
+  <div class="sheet-body" id="sheetBody"></div>
+  <div class="sheet-foot">
+    <span class="small muted which" id="which"></span>
+    <div class="buttons" id="launchButtons">
+      <button id="openBtn" type="button" title="Land on its page in Plyn">Open on TV</button>
+      <button class="primary" id="playBtn" type="button">Play on TV</button>
+    </div>
+    <div class="buttons" id="nextButtons" hidden>
+      <button class="primary" id="nextBtn" type="button"></button>
+    </div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" hidden>
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:center">
+      <strong id="jobTitle"></strong>
+      <button class="link" id="toastClose">Dismiss</button>
+    </div>
+    <div class="log" id="jobLog"></div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const n = Object.assign(document.createElement(tag), props);
+  for (const k of kids) if (k != null) n.append(k);
+  return n;
+};
+async function api(path, opts = {}) {
+  const init = { ...opts, headers: { "X-Requested-With": "plyn-launcher", ...(opts.headers || {}) } };
+  if (opts.json !== undefined) {
+    init.method = init.method || "POST";
+    init.body = JSON.stringify(opts.json);
+    init.headers["Content-Type"] = "application/json";
+  }
+  const r = await fetch(path, init);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  return data;
+}
+function chip(id, ok, text) {
+  const c = $(id);
+  c.querySelector(".dot").className = "dot " + (ok === true ? "ok" : ok === false ? "bad" : "");
+  c.lastChild.textContent = text;
+}
+const fmtTime = (ms) => {
+  const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+  return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`;
+};
+const spinnerLine = (text) => el("p", { className: "muted" }, el("span", { className: "spinner" }), " " + text);
+const thumbUrl = (t, wide = false) => t
+  ? `/api/thumb?server=${encodeURIComponent(t.server)}&path=${encodeURIComponent(t.path)}${wide ? "&wide=1" : ""}` : "";
+function image(t, className, wide = false) {
+  const img = el("img", { className, alt: "", loading: "lazy", decoding: "async" });
+  img.onerror = () => img.removeAttribute("src");
+  if (t) img.src = thumbUrl(t, wide);
+  return img;
+}
+const progressBar = (offset, duration) => offset && duration
+  ? el("div", { className: "bar" }, el("i", { style: `width:${Math.min(100, Math.max(3, 100 * offset / duration))}%` })) : null;
+
+// ---- status and settings --------------------------------------------------------
+let status = null;
+async function refreshStatus() {
+  try { status = await api("/api/status"); } catch (e) { chip("plexChip", false, "Launcher error"); return; }
+  const p = status.plex, t = status.tv;
+  chip("plexChip", p.signedIn ? true : false, p.signedIn ? (p.user || "Signed in") : "Not signed in");
+  chip("tvChip", t.configured ? (t.awake ? true : null) : false,
+       !t.configured ? "TV not set up" : t.dryRun ? "TV (dry run)" : t.awake ? "TV on" : (t.canWake ? "TV asleep" : "TV unreachable"));
+  $("signin").hidden = p.signedIn;
+  $("home").hidden = !p.signedIn;
+  const cfg = $("config");
+  cfg.hidden = t.configured;
+  cfg.replaceChildren(el("strong", { textContent: "The TV is not set up yet" }),
+    el("ul", {}, ...t.problems.map((x) => el("li", { textContent: x }))),
+    el("p", { className: "small muted", textContent: "Set these in docker-compose.yml and restart the container (see the README)." }));
+  renderSettings();
+  if (p.signedIn && !$("servers").dataset.loaded) { loadServers(); loadContinue(); }
+}
+
+// Which install Play and Open launch, and how the launcher reaches the TV. The server keeps both,
+// so every browser agrees.
+const appLabel = () => {
+  const a = status && status.tv.apps.find((x) => x.id === status.tv.appId);
+  return a ? `Plyn ${a.label}` : (status ? status.tv.appId : "Plyn");
+};
+const controlLabel = () => (status && status.tv.control === "lg" ? "through LG remote" : "over SSH");
+function segment(box, items, current, pick) {
+  box.replaceChildren(...items.map((a) => {
+    const b = el("button", { type: "button", textContent: a.label, title: a.id });
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(a.id === current));
+    b.onclick = () => pick(a.id);
+    return b;
+  }));
+}
+function renderSettings() {
+  const t = status.tv;
+  $("settings").hidden = false;
+  segment($("appSeg"), t.apps, t.appId, (id) => changeSetting("appId", "/api/app", id));
+  segment($("controlSeg"), t.controls, t.control, (id) => changeSetting("control", "/api/control", id));
+  $("lgPair").hidden = t.control !== "lg";
+  $("lgState").textContent = t.lgPaired ? "Paired" : "Not paired yet";
+  $("lgState").className = "small " + (t.lgPaired ? "" : "muted");
+  $("pairBtn").textContent = t.lgPaired ? "Test pairing" : "Pair with TV";
+  $("forgetBtn").hidden = !t.lgPaired;
+  $("which").textContent = `${appLabel()} ${controlLabel()}`;
+}
+async function changeSetting(field, path, id) {
+  if (id === status.tv[field]) return;
+  const before = status.tv[field];
+  status.tv[field] = id;  // answer the click at once; the server's reply settles it
+  renderSettings();
+  try {
+    status.tv[field] = (await api(path, { json: { [field]: id } }))[field];
+    refreshStatus();  // the TV chip and the setup notes depend on the route
+  } catch (e) { status.tv[field] = before; showJob("Could not change the setting", [{ msg: e.message }], "failed"); }
+  renderSettings();
+}
+$("pairBtn").onclick = async () => {
+  showJob("Pairing with the TV", [{ msg: "Starting… (the TV will ask on screen the first time)" }]);
+  try { await follow((await api("/api/lg/pair", { json: {} })).job, "Pairing with the TV"); }
+  catch (e) { showJob("Could not pair", [{ msg: e.message }], "failed"); }
+};
+$("forgetBtn").onclick = async () => {
+  try { await api("/api/lg/forget", { json: {} }); } catch (e) { /* the status below shows the truth */ }
+  refreshStatus();
+};
+
+// ---- servers ----------------------------------------------------------------------
+async function loadServers(refresh = false) {
+  const box = $("servers"), summary = $("serversSummary");
+  summary.textContent = "Finding your servers…";
+  try {
+    const { servers } = await api("/api/servers" + (refresh ? "?refresh=1" : ""));
+    box.dataset.loaded = "1";
+    const down = servers.filter((s) => !s.reachable);
+    summary.textContent = `Servers: ${servers.length - down.length} of ${servers.length} reachable` +
+      (down.length ? ` (${down.map((s) => s.name).join(", ")} offline)` : "");
+    summary.className = down.length ? "err" : "";
+    box.replaceChildren(
+      el("button", { className: "link", type: "button", textContent: "Check again", onclick: () => loadServers(true) }),
+      ...servers.map(serverDetails));
+  } catch (e) { summary.textContent = "Could not list servers: " + e.message; summary.className = "err"; }
+}
+const skippedResult = (a) => a.result === "not-needed" || a.result === "ignored";
+function serverDetails(s) {
+  const summary = (s.reachable ? `${s.name}: using ${s.address}` : `${s.name}: ${s.error}`) + (s.owned ? "" : " (shared)");
+  const rows = s.attempts.map((a) => el("tr", {},
+    el("td", { className: a.result === "ok" ? "okc" : skippedResult(a) ? "muted" : "err",
+      textContent: a.result === "ok" ? "✓" : skippedResult(a) ? "–" : "✗" }),
+    el("td", { textContent: a.kind + (a.fallback ? " (fallback)" : "") }),
+    el("td", { className: "mono", textContent: a.uri }),
+    el("td", { textContent: a.detail }),
+    el("td", { className: "num", textContent: `${a.ms} ms` })));
+  return el("details", { className: "srv" },
+    el("summary", { className: s.reachable ? "" : "err", textContent: summary }),
+    s.plexTvSaysOnline === false ? el("p", { className: "small err", textContent: "plex.tv reports this server offline (not signed in to plex.tv right now)." }) : null,
+    rows.length ? el("div", { className: "scroll" }, el("table", {},
+      el("thead", {}, el("tr", {}, ...["", "Kind", "Address", "Result", "Time"].map((h) => el("th", { textContent: h })))),
+      el("tbody", {}, ...rows))) : el("p", { className: "small muted", textContent: "No addresses to try." }));
+}
+
+// ---- sign in ------------------------------------------------------------------------
+const signinBtn = $("signinBtn");
+signinBtn.onclick = async () => {
+  const area = $("pinArea");
+  try {
+    const pin = await api("/api/auth/pin", { json: {} });
+    const link = el("a", { href: pin.authUrl, target: "_blank", rel: "noopener", className: "primary",
+      textContent: "Approve on plex.tv" });
+    area.replaceChildren(el("p", {}, link), el("p", { className: "small muted" },
+      "Or go to plex.tv/link and enter ", el("span", { className: "code", textContent: pin.code })),
+      el("p", { className: "small muted" }, el("span", { className: "spinner" }), " Waiting for approval…"));
+    const started = Date.now();
+    while (Date.now() - started < 10 * 60 * 1000) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const { done } = await api(`/api/auth/pin/${pin.id}`);
+      if (done) { await refreshStatus(); return; }
+    }
+    area.replaceChildren(el("p", { className: "err", textContent: "The code expired. Try again." }), signinBtn);
+  } catch (e) {
+    area.replaceChildren(el("p", { className: "err", textContent: e.message }), signinBtn);
+  }
+};
+
+// ---- cards ----------------------------------------------------------------------------
+function card(g, onclick) {
+  const servers = [...new Set(g.items.map((i) => i.serverName))];
+  const where = servers.length > 1 ? `${servers.length} servers` : servers[0];
+  const sub = g.type === "episode" ? g.subtitle
+    : [g.year, g.type === "show" ? g.subtitle : null, where].filter(Boolean).join(" · ");
+  return el("button", { className: "card", type: "button", onclick },
+    el("div", { className: "poster-wrap" }, image(g.thumb, "poster"),
+      g.type === "show" ? el("span", { className: "kind", textContent: "SHOW" }) : null,
+      progressBar(g.viewOffsetMs, g.durationMs)),
+    el("div", { className: "t", textContent: g.title + (g.edition ? ` (${g.edition})` : "") }),
+    el("div", { className: "s", textContent: sub }));
+}
+function openGroup(g) {
+  if (g.type === "show") return openSheet(showView(g));
+  if (g.type === "episode") {
+    const showItems = g.items.filter((i) => i.show).map((i) => ({ server: i.server, ratingKey: i.show }));
+    return openSheet(versionsView({ title: g.title, sub: g.subtitle, items: g.items, showItems, showTitle: g.title }));
+  }
+  openSheet(versionsView({ title: g.title + (g.edition ? ` (${g.edition})` : ""), sub: g.year ? String(g.year) : "", items: g.items }));
+}
+
+// ---- continue watching --------------------------------------------------------------------
+let continueLoadedAt = 0;
+async function loadContinue() {
+  continueLoadedAt = Date.now();
+  const area = $("continueArea"), shelf = $("continue");
+  if (!shelf.children.length) { area.hidden = false; shelf.replaceChildren(spinnerLine("Loading…")); }
+  try {
+    const { groups, errors } = await api("/api/continue");
+    $("continueErr").textContent = errors.length ? "Not read: " + errors.join("; ") : "";
+    shelf.replaceChildren(...groups.map((g) => card(g, () => openGroup(g))));
+    area.hidden = !groups.length && !errors.length;
+  } catch (e) { shelf.replaceChildren(); $("continueErr").textContent = e.message; }
+}
+$("continueRefresh").onclick = loadContinue;
+// Coming back to the page (a phone unlocked, a tab revisited) shows what was watched since.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && status && status.plex.signedIn && Date.now() - continueLoadedAt > 60000) loadContinue();
+});
+
+// ---- search ---------------------------------------------------------------------------------
+$("searchForm").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const q = $("q").value.trim();
+  if (!q) return;
+  $("q").blur();  // put the phone keyboard away so the results show
+  const grid = $("results");
+  $("resultsArea").hidden = false;
+  $("resultsTitle").textContent = `Results for “${q}”`;
+  $("searchErr").textContent = "";
+  grid.replaceChildren(spinnerLine("Searching…"));
+  try {
+    const { groups, errors } = await api("/api/search?q=" + encodeURIComponent(q));
+    $("searchErr").textContent = errors.length ? "Not searched: " + errors.join("; ") : "";
+    if (!groups.length) { grid.replaceChildren(el("p", { className: "muted", textContent: "No movies or shows found." })); return; }
+    grid.replaceChildren(...groups.map((g) => card(g, () => openGroup(g))));
+  } catch (e) { grid.replaceChildren(); $("searchErr").textContent = e.message; }
+};
+$("clearSearch").onclick = () => { $("q").value = ""; $("resultsArea").hidden = true; $("results").replaceChildren(); };
+
+// ---- the sheet: a stack of views (a show, then an episode's versions), with Back -------------
+const sheet = $("sheet");
+let stack = [];
+function lockPage(on) { document.documentElement.classList.toggle("locked", on); }
+function openSheet(view) {
+  stack = [view];
+  render();
+  if (!sheet.open) { sheet.showModal(); lockPage(true); }
+  $("sheetBody").scrollTop = 0;
+}
+function pushView(view) {
+  stack[stack.length - 1].scroll = $("sheetBody").scrollTop;
+  stack.push(view);
+  render();
+  $("sheetBody").scrollTop = 0;
+}
+function render() {
+  const v = stack[stack.length - 1];
+  $("backBtn").hidden = stack.length < 2;
+  $("sheetTitle").textContent = v.title;
+  $("sheetSub").textContent = v.sub || "";
+  sheet.classList.toggle("tall", !!v.tall);
+  $("sheetBody").replaceChildren(v.node);
+  v.footer();
+}
+$("backBtn").onclick = () => {
+  stack.pop();
+  render();
+  $("sheetBody").scrollTop = stack[stack.length - 1].scroll || 0;
+};
+$("closeBtn").onclick = () => sheet.close();
+sheet.addEventListener("close", () => { lockPage(false); stack = []; });
+// A tap on the dimmed backdrop lands on the dialog itself: close, as a sheet should.
+sheet.addEventListener("click", (ev) => { if (ev.target === sheet) sheet.close(); });
+
+let viewSeq = 0;
+// Every way to play one item: a section per server, a radio per version.
+function versionsView({ title, sub, items, showItems, showTitle }) {
+  const v = { title, sub, node: el("div", {}, spinnerLine("Reading versions…")), choices: [], name: `choice${++viewSeq}` };
+  v.footer = () => {
+    $("launchButtons").hidden = false;
+    $("nextButtons").hidden = true;
+    $("playBtn").disabled = $("openBtn").disabled = !v.choices.length;
+  };
+  v.picked = () => {
+    const r = v.node.querySelector(`input[name="${v.name}"]:checked`);
+    return r ? v.choices[Number(r.value)] : null;
+  };
+  v.launchTitle = sub && showTitle ? `${showTitle} ${sub}` : title;
+  (async () => {
+    try {
+      const { options } = await api("/api/options", { json: { items: items.map(({ server, ratingKey, library }) => ({ server, ratingKey, library })) } });
+      const sections = options.map((o) => {
+        const sec = el("div", { className: "server" }, el("h4", {}, o.serverName + (o.owned === false ? " · shared" : "")));
+        if (o.error) { sec.append(el("p", { className: "err small", textContent: o.error })); return sec; }
+        const manyLibraries = o.libraries.length > 1;
+        for (const ver of o.versions) {
+          const idx = v.choices.push({ server: o.server, ratingKey: ver.ratingKey, media: ver.media }) - 1;
+          const radio = el("input", { type: "radio", name: v.name, value: String(idx), checked: idx === 0 });
+          const badges = el("div", { className: "badges" },
+            ver.resolution ? el("span", { className: "badge strong", textContent: ver.resolution }) : null,
+            ver.hdr ? el("span", { className: "badge strong", textContent: ver.hdr }) : null,
+            ...[ver.videoCodec, ver.audio, ver.container, ver.mbps ? `${ver.mbps} Mbps` : null, ver.sizeGb ? `${ver.sizeGb} GB` : null]
+              .filter(Boolean).map((x) => el("span", { className: "badge", textContent: x })));
+          const note = [manyLibraries ? ver.library : null, ver.viewOffsetMs ? `Resumes at ${fmtTime(ver.viewOffsetMs)}` : null]
+            .filter(Boolean).join(" · ");
+          sec.append(el("label", { className: "opt" }, radio,
+            el("div", {}, badges, note ? el("div", { className: "small muted note", textContent: note }) : null)));
+        }
+        if (o.errors.length && o.versions.length) sec.append(el("p", { className: "small err", textContent: "Not read: " + o.errors.join("; ") }));
+        return sec;
+      });
+      v.node.replaceChildren(...sections);
+      if (!v.choices.length) v.node.append(el("p", { className: "err", textContent: "No server can play this right now." }));
+      if (showItems && showItems.length) {
+        v.node.append(el("button", { className: "jump", type: "button", textContent: `All episodes of ${showTitle} ›`,
+          onclick: () => pushView(showView({ title: showTitle, items: showItems })) }));
+      }
+    } catch (e) { v.node.replaceChildren(el("p", { className: "err", textContent: e.message })); }
+    if (stack[stack.length - 1] === v) v.footer();
+  })();
+  return v;
+}
+
+// A show: season tabs and its episodes, merged across servers, with the next one marked.
+function showView(g) {
+  const where = [...new Set(g.items.map((i) => i.serverName).filter(Boolean))];
+  const v = { title: g.title, sub: [g.year, where.length > 1 ? `${where.length} servers` : where[0]].filter(Boolean).join(" · "),
+    tall: true, node: el("div", {}, spinnerLine("Reading episodes…")), next: null };
+  v.footer = () => {
+    $("launchButtons").hidden = true;
+    $("nextButtons").hidden = !v.next;
+    if (v.next) $("nextBtn").textContent = `Next up: ${label(v.next)}`;
+  };
+  const label = (e) => [e.season != null ? `S${e.season}` : null, e.index != null ? `E${e.index}` : null].filter(Boolean).join(" · ") || e.title;
+  const openEpisode = (e) => pushView(versionsView({ title: g.title, sub: `${label(e)} · ${e.title}`, items: e.items, showTitle: g.title }));
+  $("nextBtn").onclick = () => { const cur = stack[stack.length - 1]; if (cur.next) cur.openNext(); };
+  v.openNext = () => openEpisode(v.next);
+  (async () => {
+    try {
+      const { seasons, errors } = await api("/api/episodes", { json: { items: g.items.map(({ server, ratingKey }) => ({ server, ratingKey })) } });
+      if (!seasons.length) { v.node.replaceChildren(el("p", { className: "err", textContent: errors.join("; ") || "No episodes found." })); return; }
+      let chosen = seasons.findIndex((s) => s.episodes.some((e) => e.nextUp));
+      for (const s of seasons) for (const e of s.episodes) if (e.nextUp) v.next = e;
+      if (chosen < 0) chosen = 0;
+      const tabs = el("div", { className: "seasons", role: "tablist" });
+      const list = el("div", {});
+      const showSeason = (i, scrollNext) => {
+        chosen = i;
+        [...tabs.children].forEach((b, j) => b.setAttribute("aria-pressed", String(j === i)));
+        tabs.children[i].scrollIntoView({ block: "nearest", inline: "nearest" });
+        list.replaceChildren(...seasons[i].episodes.map((e) => episodeRow(e, () => openEpisode(e))));
+        const nextRow = list.querySelector(".ep.next");
+        if (scrollNext && nextRow) requestAnimationFrame(() => nextRow.scrollIntoView({ block: "center" }));
+        else $("sheetBody").scrollTop = 0;
+      };
+      seasons.forEach((s, i) => tabs.append(el("button", { type: "button", textContent: s.title, onclick: () => showSeason(i, false) })));
+      v.node.replaceChildren(tabs, list, errors.length ? el("p", { className: "small err", textContent: "Not read: " + errors.join("; ") }) : "");
+      if (stack[stack.length - 1] === v) v.footer();
+      showSeason(chosen, true);
+    } catch (e) { v.node.replaceChildren(el("p", { className: "err", textContent: e.message })); }
+  })();
+  return v;
+}
+function episodeRow(e, onclick) {
+  const state = e.watched ? "Watched" : e.viewOffsetMs && e.durationMs ? `${fmtTime(e.durationMs - e.viewOffsetMs)} left` : "";
+  const servers = e.items.length > 1 ? `${e.items.length} servers` : e.items[0].serverName;
+  return el("button", { className: "ep" + (e.nextUp ? " next" : ""), type: "button", onclick },
+    el("div", { className: "still" }, image(e.thumb, "", true), progressBar(e.watched ? 0 : e.viewOffsetMs, e.durationMs)),
+    el("div", { className: "meta" },
+      el("div", { className: "et" }, `${e.index != null ? e.index + ". " : ""}${e.title}`,
+        e.nextUp ? el("span", { className: "tag", textContent: "NEXT" }) : null),
+      el("div", { className: "es", textContent: [e.durationMs ? fmtTime(e.durationMs) : null, state, servers].filter(Boolean).join(" · ") })),
+    el("span", { className: "chev", textContent: e.watched ? "✓" : "›" }));
+}
+
+// ---- launch ------------------------------------------------------------------------------
+$("playBtn").onclick = () => launch("play");
+$("openBtn").onclick = () => launch("open");
+async function launch(action) {
+  const v = stack[stack.length - 1];
+  const c = v && v.picked && v.picked();
+  if (!c) return;
+  const title = `${action === "open" ? "Opening" : "Playing"} ${v.launchTitle}`;
+  sheet.close();
+  showJob(title, [{ msg: `Starting ${appLabel()} ${controlLabel()}…` }]);
+  try {
+    await follow((await api("/api/launch", { json: { ...c, action, title: v.launchTitle } })).job, title);
+    setTimeout(loadContinue, 15000);  // the TV reports progress soon after it starts
+  } catch (e) { showJob("Could not launch", [{ msg: e.message }], "failed"); }
+}
+// Poll a background job (a launch or a pairing) into the toast until it ends.
+async function follow(job, title) {
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 1000));
+    const j = await api(`/api/jobs/${job}`);
+    showJob(title, j.log, j.state);
+    if (j.state !== "running") break;
+  }
+  refreshStatus();
+}
+function showJob(title, log, state = "running") {
+  $("toast").hidden = false;
+  $("toast").classList.toggle("compact", state === "done");
+  $("jobTitle").replaceChildren(state === "running" ? el("span", { className: "spinner" }) : "",
+    " " + title + (state === "done" ? " ✓" : state === "failed" ? " — failed" : ""));
+  $("jobLog").replaceChildren(...log.map((l) => el("div", { className: /fail|error|did not|not set|not installed/i.test(l.msg) && state === "failed" ? "err" : "",
+    textContent: (l.t != null ? `${l.t.toFixed(1)}s  ` : "") + l.msg })));
+  $("jobLog").scrollTop = 1e9;
+}
+$("toastClose").onclick = () => { $("toast").hidden = true; };
+$("jobTitle").onclick = () => $("toast").classList.toggle("compact");
+
+refreshStatus();
+setInterval(refreshStatus, 30000);
+</script>
+</body>
+</html>
